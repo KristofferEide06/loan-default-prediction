@@ -51,13 +51,16 @@ performance_tree <- function(model, test, verbose = FALSE) {
   }
   
   auc.model <- ROCR::performance(predob, "auc")
-  cat("AUC: ", auc.model@y.values[[1]], "\n")
+  pr_auc <- ROCR::performance(predob, "aucpr")@y.values[[1]]
+  cat("ROC AUC: ", auc.model@y.values[[1]], "\n")
+  cat("PR AUC: ", pr_auc, "\n")
   
   list(
     misclass_rate = misclass.model,
     sensitivity = sensitivity.model,
     specificity = specificity.model,
-    auc = auc.model@y.values[[1]]
+    auc = auc.model@y.values[[1]],
+    pr_auc = pr_auc
   )
 }
 
@@ -66,7 +69,6 @@ performance_boost_tree <- function(model, test, verbose = FALSE, threshold = 0.5
     x_test <- data.matrix(test[, setdiff(names(test), "loan_status")])
     prob <- predict(model, x_test)
     model.pred <- ifelse(prob >= threshold, 1, 0)
-    
   } else if(inherits(model, "ada")) {
     pred_class <- predict(model, newdata = test, type = "vector")
     prob_mat <- predict(model, newdata = test, type = "prob")
@@ -104,12 +106,15 @@ performance_boost_tree <- function(model, test, verbose = FALSE, threshold = 0.5
   }
   
   auc.model <- ROCR::performance(predob, "auc")
-  cat("AUC: ", auc.model@y.values[[1]], "\n")
+  pr_auc <- ROCR::performance(predob, "aucpr")@y.values[[1]]
+  cat("ROC AUC: ", auc.model@y.values[[1]], "\n")
+  cat("PR AUC: ", pr_auc, "\n")
   
   list(
     misclass_rate = misclass.model,
     sensitivity = sensitivity.model,
     specificity = specificity.model,
-    auc = auc.model@y.values[[1]]
+    auc = auc.model@y.values[[1]],
+    pr_auc = pr_auc
   )
 }

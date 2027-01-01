@@ -1,5 +1,5 @@
 ---
-title: "Report"
+title: "Loan Default Prediction Using a Synthetic Dataset"
 output:
   pdf_document: default
 author: 
@@ -37,12 +37,12 @@ knitr::opts_chunk$set(
 ## Abstract
 
 The purpose of our project is to identify key factors influencing
-predictive performance on loan defaulting and to evaluate the predictive
-performance of different classification models. This could provide potentially valuable insight, and a good screening system for banks when assessing loan applications. The
+predictive performance on loan default and to evaluate the predictive
+performance of different classification models. This could provide potentially valuable insight and assist banks in screening loan applications. The
 predictors include both demographic and financial variables, such as age,
 income, credit score, loan type, and interest rate.
 
-The analysis is based of a synthetic dataset containing of one binary
+The analysis is based on a synthetic dataset containing one binary
 response variable indicating loan status (default or fully paid) and
 fifteen predictor variables describing borrower characteristics and loan
 attributes, where two of the predictors were added by us. We explored
@@ -50,17 +50,16 @@ the data using histograms, boxplots, and barplots to understand variable
 distributions and relationships. Additionally, we studied class
 imbalance through prevalence and evaluated the relationship between the
 predictors using correlation analysis. Multiple classification models
-were implemented, including logistical regression, with and without cubic splines, k-nearest neighbors (KNN), decision trees,
+were implemented, including logistic regression, with and without cubic splines, k-nearest neighbors (KNN), decision trees,
 random forest, and boosting methods. Model performance was assessed
 using metrics such as misclassification rate, sensitivity, specificity,
-and area under PR-curves (PR AUC). Model selection and tuning were performed
-by implementing K-fold cross-validation. 
+and area under the precision-recall and ROC curves (PR AUC and ROC AUC). Model selection and tuning were performed
+using methods including K-fold cross-validation and out-of-bag error estimation.
 
-The result shows that the tree-based models, outperform the simpler
-models in terms of predictive accuracy and AUC. Out of these, the
-random forest performed the best for our task.
-Key factors of loan default include loan interest rate, previous loan
-defaults, loan-to-income ratio, while variables such as credit score,
+The results show that the tree-based models outperform the simpler
+models in terms of predictive accuracy and AUC. While bagged LightGBM achieved the highest PR AUC and ROC AUC, random forest achieved
+the lowest misclassification rate. Key factors of loan default include loan interest rate, previous loan
+defaults, and loan-to-income ratio, while variables such as credit score,
 age and education had a weaker influence. The models indicate
 that financial variables related to the loan and the borrower are more
 important predictors of default status than demographic characteristics.
@@ -69,8 +68,8 @@ important predictors of default status than demographic characteristics.
 
 This project uses the following dataset:
 <https://www.kaggle.com/datasets/udaymalviya/bank-loan-data/data>, which
-is synthetic. Each model developed will attempt to predict a borrower's
-loan status (i.e., whether a loan is fully paid or default) based on
+is synthetic. Each model attempts to predict a borrower's
+loan status (i.e., whether a loan is fully repaid or goes into default) based on
 financial and demographic predictors, and this is thus a binary
 classification problem. The goal of the project is to:
 
@@ -79,16 +78,20 @@ classification problem. The goal of the project is to:
 -   Find the most important variables for loan_status and compare the
     demographic and financial predictors.
 
-By answering these questions, it wold hopefully give applicable models for screening loan applicants, and valuable insight in how traits affect loan_status, which could be useful for banks. 
+By addressing these questions, we hope to identify suitable models for screening loan applicants and gain insight into how borrower traits affect loan status.
+
+## Individual contributions
+
+Eide was primarily responsible for data preprocessing, data analysis, and the implementation and evaluation of the tree-based models including decision trees, bagging, random forests and boosting methods. 
+Birkeland was primarily responsible for the classical models, including logistic regression, cubic splines, PCA and KNN. Both authors contributed to the interpretation of results and preparation of the report.
 
 ## Data
 
 ### Data wrangling
 
-The dataset was without any NA-s, most importantly there were no NA-s
-for the loan_status predictor. It did however have some potential logical
-outliers. We identified and removed observations that satisfied at least
-one of these conditions:
+The dataset contained no missing values. It did, however, contain some potentially implausible
+observations. We removed observations that satisfied at least
+one of the following conditions:
 $\texttt{person\_age} < 18$ or $> 100$,
 $\texttt{person\_income} < 0$,
 $\texttt{loan\_amnt} \le 0$,
@@ -97,16 +100,11 @@ $\texttt{loan\_percent\_income} < 0$,
 $\texttt{person\_emp\_exp} < 0$ or $> \texttt{person\_age}$,
 and $\texttt{cb\_person\_cred\_hist\_length} < 0$ or $> \texttt{person\_age}$.
 
-We transformed the datatype of each column that were supposed to be a
-categorical to the factor datatype, as this was processed as
-character and integer types in R. In addition we added the predictors
-emp_exp_to_age and cred_hist_to_age, which is employee experience to age
-ratio and credit history to age ratio respectively. These predictors
-might also be relevant for the models.
+In total, seven observations were removed, leaving $44,993$ observations. We converted
+the categorical variables to factors in R. Additionally, we introduced two predictors, emp_exp_to_age and
+cred_hist_to_age, representing the ratios of employment experience and credit history length to age, respectively.
 
-Lastly we created the train and test split. Since the default to
-non-default ratio is skewed (prevalence is low as seen in data
-analysis), we chose to stratify the splits.
+Lastly we divided the dataset into training and test sets using an 80/20 split. Due to the class imbalance, we chose to stratify the splits.
 
 ### Data analysis
 
@@ -121,46 +119,36 @@ ggplot(Loan, aes(x = loan_status)) + geom_bar()
 
 prevalence <- mean(Loan$loan_status == "1")
 
-cat("Prevelance: ", prevalence)
+cat("Prevalence: ", prevalence)
 ```
 
-The prevalence is quite low, which makes the dataset skewed. Then
-misclassification rate will be a less optimal measurement, as a poor
-baseline model always predicting the majority class will have a
-misclassification rate of 0.22, which is already low.
+The prevalence is quite low, which indicates an imbalanced dataset. A baseline model always
+predicting the majority class will have a misclassification rate of approximately $0.22$. Consequently, the
+misclassification rate alone may be a misleading metric of model performance.
 
-The ROCR plots the true positive ratio (TPR) against the false positive
-ratio (FPR), where \begin{align*}
+The ROC curve plots the true positive rate (TPR) against the false positive
+rate (FPR), where \begin{align*}
 \text{TPR} &= \frac{\text{TP}}{\text{TP} + \text{FN}} \\
 \text{FPR} &= \frac{\text{FP}}{\text{FP} + \text{TN}}
 \end{align*}
 
-When the number of negatives is high, thus giving low prevalence, TN
-also tends to be high, and FPR can then be relatively low despite of FP being high. A constant low FPR, means the TPR can increase
-by a lot without FPR increasing too much when adjusting the decision
-thresholds. This gives a high ROCR curve area, and thus high AUC. The AUC
-baseline would be 0.5, independent of the prevalence, although low
-prevalence affects the ROCR curve optimistically. The ROCR can, in other
-words, be too optimistic despite the model producing many false
-positives.
+When the number of negatives is high, FPR can then be relatively low despite false positives being high. 
+As a result, a model may achieve a high ROC AUC while still having low precision. The ROC AUC baseline for a 
+random classifier is 0.5, independent of the prevalence.
 
 We define prevalence and precision as \begin{align*}
 \text{prevalence} &= \frac{\text{TP} + \text{FN}}{\text{TP} + \text{FN} + \text{FP} + \text{TN}} \\
 \text{precision} &= \frac{\text{TP}}{\text{TP} + \text{FP}}
 \end{align*}
 
-The PR curve plots precision to recall (TPR). When positives is rare (TN
-is high, which also gives low prevalence), even a moderate number of FP
-would severely affect the precision. Thus giving a lower AUC score,
-which makes the PR sensitive to low prevalence. The baseline AUC would
-in this case be equal to the prevalence.
+The PR curve plots precision against recall (TPR). When positive observations are rare, even a moderate number of FP
+can considerably reduce precision. Consequently, the PR curve is sensitive to class prevalence.
+The baseline PR AUC for a random classifier is equal to the prevalence of the positive class, which in our case is approximately 0.22.
 
-The strength of the ROCR is that it gives an interpretable result of how
-well the model separates the two classes, and it's baseline is not
-dependent on the prevalence, making it comparable across datasets. If the prevalence would be relatively even,
-we would therefore usually prefer the ROCR measurements. We would actually prefer the same if the
-prevalence is very high, as the precision then becomes very high in
-spite of the model producing many false positives.
+The strength of the ROC curve is that it gives an interpretable result of how
+well the model separates the two classes, and its baseline is not
+dependent on the prevalence, making it comparable across datasets. Given the relatively low prevalence, we primarily use PR AUC to compare model performance,
+while also reporting ROC AUC.
 
 Next we look at the logically most important numeric and categorical
 predictors. There might prove to be more important predictors later, but
@@ -180,7 +168,7 @@ for (column in key.numeric) {
        main = paste("Box, ", column),
        xlab = column)
   boxplot(Loan[[column]] ~ Loan$loan_status,
-          main = paste("Box, ", column, " by loan_status"),
+          main = "By loan status",
           xlab = column)
 }
 
@@ -195,8 +183,8 @@ for (column in key.categorical) {
   barplot(table(Loan[[column]]),
       main = paste("Bar, ", column),
       xlab = column)
-  rate <- tapply(Loan$loan_status == "1", Loan[[column]], mean)
-  barplot(rate, main = paste("Default rate by", column), xlab = "column", ylab = "P(default)")
+  rate <- tapply(Loan$loan_status == "0", Loan[[column]], mean)
+  barplot(rate, main = paste("Default rate by", column), xlab = column, ylab = "P(default)")
 }
 
 mtext("Categorical predictors", side = 3, outer = TRUE, line = 1.2, cex = 1.3)
@@ -204,39 +192,28 @@ mtext("Categorical predictors", side = 3, outer = TRUE, line = 1.2, cex = 1.3)
 
 We see that loan_percent_income is right-skewed from the histogram and
 boxplot. These large outliers might have disproportionate influence on
-the predicted values or coefficients in KNN or log-regression, but is
-less dangerous for the tree based models. For our classic models, we
+the predicted values or coefficients in KNN or logistic regression, but are generally less influential
+for the tree-based models. For our classical models, we
 would therefore either scale the numeric predictors for KNN or remove
 outliers or log transform numeric predictors for log-regression. The
 distribution for loan_int_rate seems to be multimodal, suggesting there
-may be hidden categories affecting the distribution. Therefore, splines
-could be a good idea for the classic model, while the tree models are
+may be hidden categories affecting the distribution. Splines
+may be useful if the relationship between the predictor and the log-odds is nonlinear, while the tree models are
 quite insensitive to this since they are non-parametric. The
-credit_score seems pretty unimodal, but we see that unlike
+credit_score seems relatively unimodal, but we see that unlike
 loan_percent_income and loan_int_rate, the boxplots do not vary much by
 group, indicating that this predictor might have little effect on the
-loan_status.
+loan_status on its own.
 
-The previous_loan_defaults_on_file looks suspicious since no one who has
-previously defaulted defaults again. This dataset is however synthetic,
-which might explain the skewness It could also be explained by there being stronger
-terms and conditions for people previously defaulting to get another
-loan, which makes them less likely to default twice. The loan_intent
-seems to have an effect on default_rate, as well as
-person_home_ownership. There are little observations on the categoricals
-other and own, which can make estimated effect noisy. A possible
-solution would be to merge other and own into a rare group. Category own
-is however quite large, so we would prefer not to merge this into rare.
-Since there is then really only one rare category, the best option would
-perhaps be to remove all observations with person_home_ownership =
-other. We choose to keep it, to avoid losing data, since the tree models
-are not as affected by this, while we consider removing it for the
-classical models (KNN, logreg).
+The previous_loan_defaults_on_file looks suspicious. Every borrower who has previously defaulted defaults again, compared to approximately 54.8%
+of borrowers without previous defaults. This may be a consequence of the synthetic nature of the dataset. The observed default rates also vary across categories of
+loan_intent and person_home_ownership. The category OTHER in person_home_ownership contains only 117 observations. Thus the estimated default rate for this category
+may be less reliable. We still chose to keep these observations to avoid losing data.
 
 Since the dataset contains categorical predictors, and many of the
-numeric predictors do not seem to follow a Gaussian distribution, LDA
-and QDA seems to be less natural while KNN, log-regression and the tree
-models still are plausible.
+numeric predictors do not seem to follow a Gaussian distribution within each class, LDA
+and QDA seem to be less natural while KNN, logistic regression and the tree
+models remain plausible.
 
 ```{r corr}
 par(mfrow = c(1, 1), oma = c(0, 0, 4, 0))
@@ -272,38 +249,39 @@ ggplot(data = melted_cormat, aes(Var1, Var2, fill = value))+ labs(title =  "Nume
 ```
 
 The correlation plot indicates that some of the predictors are highly
-correlated, which is undesirable for interpretability. The model might
-give arbitrary weight to either predictor across different fits,
-resulting in large standard errors and weak interpretability. The
-predictors can still be very good for prediction however, as they might
-be engineered predictors (e.g. loan_percent_income) which gives the
-models clearer patterns to evaluate on. The prediction is often less
-hurt by correlation, as it does not care about a clean split between the
-weight of the correlated predictors, only the total contribution to the
-predicted value. To reduce the amount of correlation between the predictors we consider subset selection or regularization methods.
+correlated, which is undesirable for interpretability. In logistic regression, the estimated coefficients
+may vary considerably across different fits, resulting in large standard errors and weak interpretability. 
+The predictors may still be very good for prediction however, as they might
+be engineered predictors (e.g. loan_percent_income) which give the
+models clearer patterns to evaluate on. Predictive performance is often less affected by multicollinearity, since the
+combined contribution of the correlated predictors may remain relatively stable. To address multicollinearity, we also consider logistic regression
+using principal component analysis (PCA).
 
 ## Models
 
 ### Classical models
-We will begin with the classical models in predicting the loan default. The models that will be considered are standard logistic regression, log-reg with cubic splines, logreg with variables chosen through PCA and KNN. 
+We will begin with the classical models for predicting loan default. The models that will be considered are standard logistic regression, logistic regression with cubic splines, logistic regression using principal components and KNN. 
 ```{r logreg}
 logreg.loan <- glm(loan_status ~ ., data=train, family="binomial")
 coef(logreg.loan)
 
 performance.logreg.loan <- performance_logreg(logreg.loan, test, threshold = 0.5)
 ```
-From the standard logistic regression, we see that the apparent most influential variables are ones such as previous loan defaulting, home ownership and loan-to-income ratio. 
+The estimated coefficients suggest a relation between loan status and variables such as previous loan defaults, home ownership and the loan-to-income ratio. 
 
-As seen earlier in the histograms and boxplots, some of the predictors are skewed or multimodal, indicating a strong non-linear relationship with the response variable. It is therefore not sufficient to assume that the log-odds of default is linear of $x$. We can instead consider cubic splines for these nonlinear predictors, such as the loan_percent_income and loan_int_rate variables. Through 5-fold cross-validation, where AUC was optimized, the degrees of freedom of 7 for both variables were chosen and used for the final model fit, giving the following results.
+To account for potentially nonlinear relationships, we consider cubic splines for the predictors loan_percent_income and loan_int_rate. We evaluated different degrees of freedom using five-fold cross-validation with ROC
+AUC. Seven degrees of freedom were used for both predictors in the final model.
 
 ``` {r logreg splines}
 
-logreg.spline.loan <- glm(loan_status ~ ns(loan_percent_income, df=d1) + ns(loan_int_rate, df=d2) + ., data=train, family="binomial")
+logreg.spline.loan <- glm(loan_status ~ splines::ns(loan_percent_income, df=d1) +
+                                        splines::ns(loan_int_rate, df=d2) +
+                                        . - loan_percent_income - loan_int_rate, data=train, family="binomial")
 
 
 performance.logreg.spline.loan <- performance_logreg(logreg.spline.loan, test, threshold=0.5)
 ```
-Due to multicollinearity and high dimensionality, we apply principal component analysis (PCA). The first 16 principal components explain 90% of the variance and are used as inputs in the logistic regression model, yielding the following results.
+Due to multicollinearity and high dimensionality, we apply principal component analysis (PCA). The first 16 principal components explain approximately 92% of the variance and are used as inputs in the logistic regression model, yielding the following results.
 ``` {r logreg pca}
 ## PCA
 logreg.pca <- logreg_pca(train, test, var_percent = 0.90)
@@ -311,11 +289,13 @@ logreg.pca.loan <- logreg.pca$model
 
 performance.logreg.pca.loan <- performance_logreg(logreg.pca.loan, logreg.pca$test_pca)
 ```
-Lastly, we consider KNN. The number of neighbors $k$ was selected using 5-fold cross-validation, optimizing against the AUC. The relatively large optimal value of k=30 indicates that the model requires strong smoothing, suggesting a lack of clear local structure in the data and a high level of noise.
+Lastly, we consider KNN. The number of neighbors $k$ was selected using 5-fold cross-validation, maximizing the mean ROC AUC. The relatively large optimal value of $k=28$ suggests that the model benefits from stronger smoothing, possibly indicating a lack of clear local structure.
 ```{r knn}
 performance.knn.loan <- performance_knn(best_k, train, test)
 ```
-We observe that KNN performs poorly compared to the other models. This is partly due to the skewness in the dataset, but also due to the curse of dimensionality. In order to include categorical predictors in KNN, they must be converted into dummy variables, which increases the number of predictors and thus the dimensionality of the feature space. In high dimensions, distance measures become less informative, which reduces the effectiveness of KNN. Possible workarounds to this include subset selection or dimensionality reduction techniques such as PCA, but these approaches are not explored further for KNN.
+We observe that KNN performs similarly to standard logistic regression and logistic regression with PCA, although it is outperformed by several of the tree-based models. One possible explanation for this is the curse of dimensionality. 
+In order to include categorical predictors in our implementation of KNN, we converted them into dummy variables, which increases the dimensionality of the feature space. In high dimensions, distance measures may become less informative, potentially reducing the effectiveness of KNN.
+Possible workarounds include subset selection or dimensionality reduction methods such as PCA, but these are not explored further for KNN.
 
 ### Decision trees
 
@@ -325,10 +305,8 @@ aggregation_models <- readRDS(here::here("models", "aggregation_models.rds"))
 
 **Pruned single tree**
 
-A single decision tree divides the predictor axis into several areas, on
-which we predict by majority vote for each observation in the area we
-predict on. We use a recursive binary splitting algorithm, which is
-computationally efficient, and can be formulated as follows
+A single decision tree divides the predictor space into several regions, where observations in each region are assigned the majority class of the corresponding training observations.
+We use a recursive binary splitting algorithm, which is computationally efficient, and can be formulated as follows
 
 ```{=latex}
 \begin{algorithm}[H]
@@ -351,20 +329,19 @@ computationally efficient, and can be formulated as follows
 
 The splitting criterion is RSS for regression, and node impurity for
 classification, either Gini index $G = \sum_{k = 1}^K p_k(1-p_k)$ or
-cross-entropy $D = - \sum_{k=1}^K p_k \log p_k$. Node impurity is
-generally better for classification, than misclassification rate.
-Consider as an example two classes with 400 nodes each written as (400,
+cross-entropy $D = - \sum_{k=1}^K p_k \log p_k$. Gini-impurity and cross-entropy are generally 
+preferred over misclassification rate when selecting splits, as they are more sensitive to changes in
+class proportions. Consider as an example two classes with 400 observations each written as (400,
 400). If the model were to choose between the splits (100, 300) and
 (300, 100), or (200, 400) and (200, 0) the misclassification rate would be
-25% for both. We would however prefer the latter, as this has a pure
-class (low node impurity), which is to prefer. To reduce the risk of
-overfitting we use a stopping rule, like minimum improvement in
-splitting criterion, or minimal observations in node after splitting.
+25% for both. However, the latter split produces a pure node and has a lower weighted Gini impurity of 0.333, compared
+with 0.375 of the former. To reduce the risk of
+overfitting we use a stopping rule, such as a minimum improvement in the
+splitting criterion, or a minimum number of observations in each child node.
 
 To reduce the risk of overfitting, we prune the trees by minimizing a
-cost-complexity function. K-fold cross validation is used to find
-the optimal $\alpha$, or equivalently the optimal subtree size. The
-algorithm for cost complexity and K-fold cross validation is as follows:
+cost-complexity function. We use 10-fold cross-validation to select the subtree size that minimizes the cross-validation
+misclassification rate. The algorithm for cost complexity and K-fold cross validation is as follows:
 
 ```{=latex}
 \begin{algorithm}[H]
@@ -375,7 +352,7 @@ algorithm for cost complexity and K-fold cross validation is as follows:
 \Output{pruned decision tree}
 \BlankLine
     minimize $C_\alpha(T) = \alpha * |T| + Q(T)$ for different $\alpha$ \;
-    choose tree with lowest $C_\alpha$ using cross-validation
+    choose tree with lowest  cross-validation error
 \caption{Pruning}
 \end{algorithm} 
 ```
@@ -400,6 +377,8 @@ algorithm for cost complexity and K-fold cross validation is as follows:
 \caption{K-fold cross-validation}
 \end{algorithm}
 ```
+The lowest cross-validation error was obtained for the tree with six terminal nodes. We see that pruning did not reduce the size
+of the original tree.
 
 ```{r prune, fig.width=8, fig.height=4, out.width='100%'}
 prune.loan <- aggregation_models$prune.loan
@@ -409,7 +388,7 @@ performance.prune.loan <- performance_tree(model = prune.loan, test = test)
 ```
 
 From the decision tree plot we see that the most important predictors
-for the tree model is:
+for the tree model are:
 
 \begin{enumerate}
   \item previous\_loan\_defaults\_on\_file
@@ -425,15 +404,20 @@ multiple models on bootstrap aggregated data, then average these models.
 The variance of the new model is
 
 \begin{align*}
-Var[\bar{X}] = Var[\frac 1 n \sum X_i] = \frac{1}{n^2} Var[X_i] + \sum_{i \neq j} Cov(X_i, X_j)
+\operatorname{Var}(\bar{X})
+&= \operatorname{Var}\left(\frac{1}{n}\sum_{i=1}^{n} X_i\right) \\
+&= \frac{1}{n^2}\left(
+\sum_{i=1}^{n}\operatorname{Var}(X_i)
++ \sum_{i \neq j}\operatorname{Cov}(X_i,X_j)
+\right)
 \end{align*}
 
 Increasing n would reduce the first term, however the tree models would
 usually choose the same important predictors each time we fit a new model, causing the
-models to be correlated and thus increasing the second term. To reduce
+predictions of the trees to be correlated and thereby limiting the variance reduction achieved through averaging. To reduce
 the correlation between each tree, we sample a certain fraction of the
 predictors during each split in the binary recursive split algorithm,
-only allowing the tree to choose between one of these.For classification
+only allowing the tree to choose between one of these. For classification
 we usually choose $m = \sqrt{p}$ and for regression $p/3$ where p is the
 number of predictors. The algorithm can be formulated as follows:
 
@@ -446,7 +430,7 @@ number of predictors. The algorithm can be formulated as follows:
 \Output{fitted random forest}
 \BlankLine
   \For{$b=1$ to num\_trees}{
-    sample nrow(training\_data) bootstrap samples \;
+    draw one bootstrap sample of size nrow(training\_data) \;
     fit tree on the bootstrap sample using recursive binary splitting algorithm where each split considers a random subset of num\_predictors predictors \;
   }
   predict by averaging each tree
@@ -454,9 +438,9 @@ number of predictors. The algorithm can be formulated as follows:
 \end{algorithm} 
 ```
 
-When bootstrap aggregating the data one can show that $~ 1/3$ of the
+When bootstrap aggregating the data one can show that $~ 1/e \approx 0.368$ of the
 train data is left out when training the model. On average,
-observation_i would then not be used by $~1/3 \cdot \text{num\_trees}$ of the
+observation_i would then not be used by $~1/e \cdot \text{num\_trees}$ of the
 trees. Thus we can use these left out observations in each tree to calculate the error, called out of
 bag error, instead of using cross validation.
 
@@ -468,7 +452,7 @@ bag error, instead of using cross validation.
 \Input{training\_data, bagging model}
 \Output{oob error}
 \BlankLine
-  n = nrow(training\_data)
+  n = nrow(training\_data) \;
   \For{i=1 to n}{
     find each tree that excluded observation i during training \;
     predict response on observation\_i using these trees \;
@@ -494,21 +478,22 @@ legend("topright",
        bty = "n")
 ```
 
-The optimal size for this dataset turned out to be 6. For the random
-forest model with mtry = 6, we get the following variable importance and
+The optimal size for this dataset turned out to be 5. For the random
+forest model with mtry = 5, we get the following variable importance and
 performance:
 
 ```{r rf performance}
-rf.loan <- aggregation_models$rf.loan
+rf.loan <- aggregation_models$rf.best.loan
 
 visualize_tree(model = rf.loan, aggregation = TRUE)
+set.seed(123)
 performance.rf.loan <- performance_tree(model = rf.loan, test = test)
 ```
 
 ### Boosting
 
 The boosting methods are sequential, unlike bagging and random forest
-which builds trees independently and aggregate their predictions. In
+which build trees independently and aggregate their predictions. In
 boosting, models are added one at a time, where each model attempts to
 improve on the previous model's error.
 
@@ -524,19 +509,23 @@ The Ada boost algorithm can be formulated as follows
 \Input{training\_data, num\_trees}
 \Output{fitted boosted model}
 \BlankLine
-  Initialize observation weights $w_i = 1/N, i = 1,2,,.., N$
-  Fit classifier $G_m(x)$ on training\_data using weights $w_i$
+  Initialize observation weights $w_i = 1/N, i = 1,2,\ldots,N$ \;
   \For{m = 1,2..., num\_trees}{
-    Compute $\text{err}_\text{m} = \frac{\sum_{i=1}^N w_i I(y_i \neq G_m(x))}{\sum_{i=1}^N w_i}$ \;
+    Fit classifier $G_m(x)$ on training\_data using weights $w_i$ \;
+    Compute $\text{err}_\text{m} = \frac{\sum_{i=1}^N w_i I(y_i \neq G_m(x_i))}{\sum_{i=1}^N w_i}$ \;
     Compute $\alpha_\text{m} = \log{(1-\text{err}_\text{m})/\text{err}_\text{m}}$ \;
     Set $w_i <- w_i*\exp{\alpha_\text{m} \cdot I(y_i \neq G_m(x_i))}, i = 1, 2, .., N$
   }
-  \Return{$G(x) = sign[\sum_{m=1}^N \alpha_M G_m(x)]$}
+  \Return{$G(x) = \operatorname{sign}\left[
+\sum_{m=1}^{\text{num\_trees}} \alpha_m G_m(x)
+\right]$}
 \caption{Ada boost}
 \end{algorithm} 
 ```
 
-We used cross validation on the most important parameters for Ada boost, where we found the most important predictors and appropriate grids using LLM GPT-5.4.  Then we got the following parameters: 
+We attempted to optimize the AdaBoost parameters using cross-validation, with GPT-5.4 assisting in the selection of hyperparameters and appropriate grids.
+An error in the calculation of the evaluation metric prevented us from identifying the optimal configuration. We therefore include AdaBoost as an untuned baseline using the first parameter configuration tested.
+This issue has been resolved, but we did not rerun the model due to significant runtime.
 
 ```{r adaboost cv}
 adaboost <- readRDS(here::here("models", "adaboost.rds"))
@@ -544,7 +533,7 @@ adaboost <- readRDS(here::here("models", "adaboost.rds"))
 ada.loan <- adaboost$ada.model
 ada.params <- adaboost$ada.params
 
-print(ada.params)
+print(ada.params[, c("iter", "maxdepth", "nu", "type", "loss")])
 ```
 
 The performance of this model was:
@@ -555,8 +544,8 @@ performance.adaboost.loan <- performance_boost_tree(model = ada.loan, test = tes
 
 **Bagged lgbm** 
 
-Gradient boosting is more general than the Ada boost,
-allowing for optimization for any type of loss function. It can be
+Gradient boosting is more general than AdaBoost,
+allowing for the optimization of a wide range of differentiable loss functions. It can be
 formulated as follows:
 
 ```{=latex}
@@ -599,7 +588,7 @@ L(y, f(x)) &= - \sum_{k=1}^K I(y = k)\,\log\bigl(p_k(x)\bigr)
 Lgbm additionally uses stochastic boosting, where for each tree, just
 like random forest, the model is only allowed to use a random subset of
 the predictors to reduce variance. We use cross validation to optimize
-the most important parameters, were we used LLM GPT-5.4 to evaluate which parameters that generally is the most important, and appropriate parameter grids for these ones. We then got the following parameters:
+the most important parameters, where we used LLM GPT-5.4 to evaluate which parameters that generally is the most important, and appropriate parameter grids for these ones. We then got the following parameters:
 
 ```{r lgbm params}
 lgbm.data <- readRDS(here::here("models", "lgbm.rds"))
@@ -633,14 +622,13 @@ print(summary(dev.bag_lgbm.loan))
 performance.bag_lgbm.loan <- performance_boost_tree(bag_lgbm.loan, test)
 ```
 
-The bagging did not improve the AUC significantly. A possible
+Bagging only improved the PR AUC marginally. A possible
 explanation is that the lgbm models were already quite similar, which is
 reflected in the low bootstrap deviance.
 
 ## Summary
 
-A summary of the performance all the models used, sorted by PR AUC, is found in the
-following print:
+The following table summarizes the performance of all models, sorted by PR AUC.
 
 ```{r performance}
 performance.df <- rbind(
@@ -655,27 +643,30 @@ performance.df <- rbind(
   data.frame(model = "bag lgbm", as.data.frame(performance.bag_lgbm.loan))
 )
 
-performance.df.auc_sort <- performance.df[order(-performance.df$auc), ]
-cat("AUC: \n")
-print(performance.df.auc_sort, row_names = FALSE)
+names(performance.df)[names(performance.df) == "auc"] <- "roc_auc"
+
+performance.df.auc_sort <- performance.df[order(-performance.df$pr_auc), ]
+
+print(performance.df.auc_sort, row.names = FALSE)
 ```
+Among the classical models, KNN performs similarly to standard logistic regression and logistic regression with PCA, while logistic regression with cubic splines achieves the highest PR AUC. The tree-based methods achieve the highest PR AUC overall, with random forest and the two LightGBM models performing best.
+This suggests that while nonlinear methods provide some advantage, simpler models can still perform well when appropriately specified.
+PR AUC, specificity and misclassification rate are the most important performance metrics for our goal.
+From a banking perspective, it would be important to catch potential defaulters (negative outcome), and we thus want the specificity to be high. However, high specificity could also be achieved by simply assuming everyone defaults, illustrating the importance of considering multiple performance metrics.
 
-For the classical models, KNN performs significantly worse, while logistic regression, especially with splines remains competitive as a choice for model. The tree-based methods achieve the highest AUC overall, with random forest and boosting models performing best. This suggests that while nonlinear methods provide some advantage, simpler models can still perform well when appropriately specified.
-
-AUC and specificity are the most important performance metrics for our goal, combined with misclassification. This is that from a banking perspective, it would be important to catch potential defaulters (negative outcome), and we thus want the specificity to be high. This could also be achieved by simply assuming everyone defaults, thus giving a poor model, and AUC and misclassification rate will help evaluate this other aspect of the model. We see that the AUC and misclassification rate is quite high for bag lgbm, lgbm and random forest, but that the random forest performs much better with regards to the specificity. The random forest model is more interpretable than the boosting models, and computationally cheap, which is also an advantage. We would therefore prefer the random forest for this dataset, with the following performance:
+We see that bagged LightGBM, LightGBM and random forest all achieve high PR AUC and low misclassification rates. However, random forest achieves higher specificity than both LightGBM models, at the expense of lower sensitivity. 
+The random forest model is more interpretable than the boosting models, and computationally cheap, which is also an advantage. We would therefore prefer the random forest for this dataset, with the following performance:
 
 ```{r best_model}
+set.seed(123)
 rf.visualize_performance <- performance_tree(rf.loan, test, verbose = TRUE)
 ```
 
-The variable importance plot for random forest, lgbm, and the decision tree shows that financial
-variables are the dominant predictors for loan default. Specifically, the
-predictor variables such as previous loan defaults, loan-to-income ratio,
+The variable importance plots for random forest, lgbm, and the decision tree show that financial
+variables are the dominant predictors for loan default. Specifically, previous loan defaults, loan-to-income ratio,
 interest rate, income and home ownership seemed to be the most
-influential to the default status. On the other hand, we see there
-are variables with less to none influence on the loan defaulting according to the models. The
-demographic variables such as gender and education appear to have little
+influential to the default status. The demographic variables such as gender and education appear to have little
 predictive power. Perhaps surprisingly, variables such as credit score
-and loan amount also show little importance. This may be due to the
+and loan amount also show relatively low importance. This may be due to the
 synthetic nature of the data or because their effects already are
-captured by other correlated variables
+captured by other correlated variables.

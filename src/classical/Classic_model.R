@@ -16,7 +16,9 @@ cv.auc <- function(d1, d2, train, K = 5) {
     val_fold   <- train[folds == k, ]
     
     model <- glm(
-      loan_status ~ ns(loan_percent_income, df=d1) + ns(loan_int_rate, df=d2) + ., data = train_fold, family = "binomial")
+      loan_status ~ splines::ns(loan_percent_income, df=d1) +
+                    splines::ns(loan_int_rate, df=d2) +
+                    . - loan_percent_income - loan_int_rate, data = train_fold, family = "binomial")
     
     perf <- performance_logreg(model, val_fold, verbose=FALSE)
     aucs[k] <- perf$auc
@@ -72,6 +74,7 @@ logreg_pca <- function(train, test, var_percent=0.90) {
 cv.knn.auc <- function(k, train, K = 5) {
   
   n <- nrow(train)
+  set.seed(123)
   folds <- sample(rep(1:K, length.out = n))
   
   aucs <- rep(NA, K)
@@ -89,5 +92,5 @@ cv.knn.auc <- function(k, train, K = 5) {
   mean(aucs)
 }
 
-# finds k=30 is best from cv in tuning.R
-best_k <- 30
+# finds k=28 is best from cv in tuning.R
+best_k <- 28
