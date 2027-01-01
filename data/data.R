@@ -1,4 +1,4 @@
-Loan <- read.csv(here::here("data", "Loan_data.csv"))
+Loan <- read.csv(here::here("data", "loan_data.csv"))
 
 #Data analysis
 loan.na.loan_status <- Loan[is.na(Loan$loan_status), ]
