@@ -218,7 +218,7 @@ cv.ada <- function(train, grid_iter, grid_maxdepth, grid_nu, grid_type, grid_los
               actual <- valid_fold$loan_status
               
               predob <- ROCR::prediction(prob, actual)
-              perf <- ROCR::performance(predob, "prec", "rec")
+              perf <- ROCR::performance(predob, "auc")
               
               auc <- perf@y.values[[1]]
               

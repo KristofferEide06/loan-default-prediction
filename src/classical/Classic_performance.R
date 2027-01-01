@@ -22,19 +22,22 @@ performance_logreg <- function(model, test, verbose = TRUE, threshold = 0.5) {
   predob <- ROCR::prediction(prob, actual)
   perf <- ROCR::performance(predob, "prec", "rec")
   auc.model <- ROCR::performance(predob, "auc")
+  pr_auc <- ROCR::performance(predob, "aucpr")@y.values[[1]]
   
   if (verbose) {
     cat("Misclassification rate: ", misclass.model, "\n") 
     cat("Sensitivity: ", sensitivity.model, "\n") 
     cat("Specificity : ", specificity.model, "\n") 
-    cat("AUC: ", auc.model@y.values[[1]], "\n")
+    cat("ROC AUC: ", auc.model@y.values[[1]], "\n")
+    cat("PR AUC: ", pr_auc, "\n")
   }
   
   list(
     misclass_rate = misclass.model,
     sensitivity = sensitivity.model,
     specificity = specificity.model,
-    auc = auc.model@y.values[[1]]
+    auc = auc.model@y.values[[1]],
+    pr_auc = pr_auc
   )
 }
 
@@ -49,8 +52,8 @@ performance_knn <- function(k, train, test, verbose = TRUE) {
   center_vals <- colMeans(train_x)
   sd_vals <- apply(train_x, 2, sd)
 
-  train_x <- (train_x - center_vals)/sd_vals
-  test_x <- (test_x - center_vals)/sd_vals
+  train_x <- scale(train_x, center = center_vals, scale = sd_vals)
+  test_x <- scale(test_x, center = center_vals, scale = sd_vals)
 
   # Predict
   model.pred <- knn(train = train_x, test = test_x, cl = train$loan_status, k = k, prob = TRUE)
@@ -74,18 +77,21 @@ performance_knn <- function(k, train, test, verbose = TRUE) {
   predob <- ROCR::prediction(prob, actual)
   perf <- ROCR::performance(predob, "prec", "rec")
   auc.model <- ROCR::performance(predob, "auc")
+  pr_auc <- ROCR::performance(predob, "aucpr")@y.values[[1]]
   
   if (verbose) {
     cat("Misclassification rate: ", misclass.model, "\n") 
     cat("Sensitivity: ", sensitivity.model, "\n") 
     cat("Specificity : ", specificity.model, "\n") 
-    cat("AUC: ", auc.model@y.values[[1]], "\n")
+    cat("ROC AUC: ", auc.model@y.values[[1]], "\n")
+    cat("PR AUC: ", pr_auc, "\n")
   }
   
   list(
     misclass_rate = misclass.model,
     sensitivity = sensitivity.model,
     specificity = specificity.model,
-    auc = auc.model@y.values[[1]]
+    auc = auc.model@y.values[[1]],
+    pr_auc = pr_auc
   )
 }
